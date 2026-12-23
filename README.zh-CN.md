@@ -1,8 +1,8 @@
 # 账户生命周期管理
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+简体中文 · [English](README.en.md)
 
-一套可复用的 Agent Skill 与无运行时依赖的 Node.js 参考代码，用于账户状态控制、暂停、申诉、恢复、凭证变更后的会话撤销、管理员审计及安全通知。
+围绕账号从正常使用到暂停、申诉、恢复和关闭的完整生命周期，提供状态控制、会话撤销、管理员审计及安全通知的实施参考。附带无运行时依赖的 Node.js 状态机。
 
 项目独立于任何已部署应用。集成方使用自己的身份系统、权限、认证、数据库、业务规则和通知服务；示例仅包含合成数据。
 
@@ -143,6 +143,7 @@ account-lifecycle/
     operations.md
     verification.md
 README.md
+README.en.md
 README.zh-CN.md
 package.json
 package-lock.json

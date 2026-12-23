@@ -1,24 +1,24 @@
-# Account Lifecycle
+# 账户生命周期管理
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+简体中文 · [English](README.en.md)
 
-A portable Agent Skill and dependency-free Node.js reference for account status enforcement, suspension, appeals, reinstatement, credential-related session revocation, staff audit trails and security notifications.
+围绕账号从正常使用到暂停、申诉、恢复和关闭的完整生命周期，提供状态控制、会话撤销、管理员审计及安全通知的实施参考。附带无运行时依赖的 Node.js 状态机。
 
-It is independent of deployed applications. The integrating application provides its own identities, roles, authentication, data store, business policy, and notification provider. The examples contain synthetic records only.
+项目独立于任何已部署应用。集成方使用自己的身份系统、权限、认证、数据库、业务规则和通知服务；示例仅包含合成数据。
 
-## Features
+## 功能
 
-| Capability | Description |
+| 功能 | 说明 |
 | --- | --- |
-| State machine | Active, suspended and terminal closed states; explicitly scoped transitions and incident-bound appeals. |
-| Session enforcement | Checks authenticated subject, expiry, revocation, current security epoch, route scope and optional recent step-up evidence. |
-| Appeals | One appeal per suspension in the reference; approval/rejection tied to the currently active case; separate administrator release workflow. |
-| Audit and notices | Proposed event and notification records with stable identifiers, private notes separated from owner-facing state. |
-| Reusable Skill | Structured instructions plus implementation, persistence, operations and verification references. |
+| 状态机 | 正常、暂停及终态关闭；明确限制各类状态转换，并将申诉绑定至对应暂停事件。 |
+| 会话控制 | 验证已认证主体、过期时间、撤销状态、当前安全版本、路由范围及可选的近期二次验证凭据。 |
+| 申诉 | 参考实现每次暂停仅允许一条申诉；审批或驳回必须关联当前案件；独立的管理员恢复流程。 |
+| 审计和通知 | 生成带稳定标识的事件及通知记录，将私有备注与用户可见状态分离。 |
+| 可复用 Skill | 结构化指令及实现、持久化、操作和验证参考。 |
 
-## 1. Install the Agent Skill
+## 1. 安装 Agent Skill
 
-Clone into a temporary location, then copy the inner folder into your target project's `.agents/skills/`.
+克隆至临时位置，然后将内层目录复制至目标项目的 `.agents/skills/`。
 
 ```bash
 git clone https://github.com/auraliushale-rgb/account-lifecycle.git
@@ -26,7 +26,7 @@ mkdir -p .agents/skills
 cp -R account-lifecycle/account-lifecycle .agents/skills/
 ```
 
-On Windows PowerShell:
+Windows PowerShell：
 
 ```powershell
 git clone https://github.com/auraliushale-rgb/account-lifecycle.git
@@ -34,25 +34,25 @@ New-Item -ItemType Directory -Force .agents/skills | Out-Null
 Copy-Item -Recurse account-lifecycle/account-lifecycle .agents/skills/
 ```
 
-For a user-wide install, copy the inner `account-lifecycle` folder (containing `SKILL.md`) to `~/.agents/skills/`. Invoke:
+若需要跨项目安装，可将包含 `SKILL.md` 的内层 `account-lifecycle` 文件夹复制至 `~/.agents/skills/`。调用：
 
 ```text
 $account-lifecycle
 ```
 
-Example request: "Use the account-lifecycle skill to add suspension, appeals and secure session invalidation to this project. Reuse the existing authentication and data store."
+示例指令：“使用 account-lifecycle Skill 为当前项目实现账户暂停、申诉和安全会话失效功能，复用已有的认证及数据库。”
 
-Other assistants supporting the Agent Skills directory format can import the same inner folder according to their own installation instructions.
+其他支持 Agent Skills 目录格式的助手，可以根据自身安装说明导入相同的内层目录。
 
-## 2. Call the reference module in an application
+## 2. 在应用中调用参考模块
 
-Requirement: Node.js 20 or newer. No third-party runtime packages are required.
+环境要求：Node.js 20 或以上，不需要第三方运行时依赖。
 
 ```bash
 npm install github:auraliushale-rgb/account-lifecycle
 ```
 
-CommonJS:
+CommonJS：
 
 ```js
 const {
@@ -60,9 +60,9 @@ const {
 } = require('account-lifecycle');
 ```
 
-ES modules can import the CommonJS default namespace and destructure its exports.
+ES Module 可以导入 CommonJS 的默认命名空间，再解构相关导出。
 
-### Account transition
+### 账户状态转换
 
 ```js
 const account = createAccount('synthetic-user');
@@ -80,14 +80,14 @@ const result = applyTransition(account, {
   internalReason: 'Synthetic review note'
 }, staff, { expectedRevision: account.revision, now: Date.now() });
 
-console.log(result.account.status); // suspended
-console.log(result.revokeSessions); // true
-console.log(ownerStatus(result.account)); // restricted owner projection
+console.log(result.account.status); // suspended（暂停）
+console.log(result.revokeSessions); // true（需要撤销会话）
+console.log(ownerStatus(result.account)); // 受限的所有者状态视图
 ```
 
-This is an in-memory example. Never construct a trusted actor from unverified client JSON. In real use, authenticate and authorize the actor, load the current state under a transaction, validate state/permissions and proof freshness, persist the new state via compare-and-set, record the incident history, event and notification outbox, and revoke stale sessions. The helper returns a proposal; it is not a persistence or authentication system.
+这只是内存示例。不得使用未经验证的客户端 JSON 构造可信操作者。实际使用时应先认证并授权操作者，在事务中加载当前状态、验证权限与近期认证证明，通过版本比较更新持久化状态，记录事件历史、审计及通知队列，并使旧会话失效。本模块仅返回状态变更建议，不是持久化系统或认证服务。
 
-### Access decision
+### 访问决策
 
 ```js
 const now = Date.now();
@@ -103,32 +103,32 @@ const freshSession = {
 const decision = accessDecision(result.account, freshSession, {
   route: ROUTES.BUSINESS, now
 });
-// A suspended account is denied business access.
+// 处于暂停状态的账户无法访问普通业务功能。
 ```
 
-The session must originate from your trusted server after verification. A correct account status, UI redirect, or valid token is never sufficient by itself; enforce object-level and datastore permissions too.
+会话必须来自可信服务端的认证结果。账户状态、前端页面跳转或有效令牌本身都不足以授权，仍需在对象层及数据存储层实施权限控制。
 
-## 3. API surface
+## 3. API
 
-- `createAccount(id)`: creates a synthetic initial active snapshot with revision and epoch zero.
-- `applyTransition(account, action, trustedActor, { expectedRevision, now })`: returns proposed account, audit event, notification, private record and session-revocation indication. Raises a `LifecycleError` for invalid authority/state or a stale revision.
-- `accessDecision(account, session, { route, now, requireStepUp, stepUpMaxAgeMs })`: returns a restricted decision; fails closed on invalid account/session data.
-- `ownerStatus(account)`: projects only selected status and appeal fields; must be called after authorizing the owner's status route.
-- `STATUS`, `ROUTES`, `ACTIONS`, `LifecycleError`: exported constants and error type.
+- `createAccount(id)`：创建版本与安全版本均为零的初始正常账户快照，用于参考示例。
+- `applyTransition(account, action, trustedActor, { expectedRevision, now })`：返回账户变更建议、审计事件、通知、私有记录及会话撤销标志。权限或状态不合法、版本过旧时抛出 `LifecycleError`。
+- `accessDecision(account, session, { route, now, requireStepUp, stepUpMaxAgeMs })`：返回受限访问决策；账户或会话数据无效时默认拒绝。
+- `ownerStatus(account)`：只投影特定状态及申诉字段，必须先验证账户所有者对状态接口的访问权限。
+- `STATUS`、`ROUTES`、`ACTIONS`、`LifecycleError`：导出的常量和错误类型。
 
-## 4. Integration boundaries
+## 4. 集成边界
 
-The module does not connect to identity providers, databases or email services. The host app must implement:
+模块不会连接身份提供方、数据库或邮件服务。集成应用需要实现：
 
-- actual authentication, staff permission checks and recent factor verification;
-- server-side access gates for every protected route and direct data/storage path;
-- locked or compare-and-set state changes, unique incident/appeal constraints, idempotency and immutable audit/outbox writes;
-- provider session/refresh token revocation, support-grant security, CSRF and rate-limit controls;
-- separate verified privacy/deletion workflows and real notification delivery.
+- 真实身份认证、管理员权限及近期二次验证；
+- 对所有受保护路由及直接数据或存储访问进行服务端控制；
+- 加锁或版本比较的事务更新、暂停及申诉唯一约束、幂等处理和不可任意修改的审计／通知记录；
+- 身份提供方会话和刷新令牌撤销、受限支持授权安全、CSRF 及限流；
+- 独立的已验证隐私及删除工作流与真实通知投递。
 
-Do not auto-suspend a user because of an ordinary tool refusal or unverified inference. Adopt moderation and appeal rules appropriate to your application and relevant obligations. The code is a reference, not a system-level security certification.
+不要因为普通工具拒绝或未经证实的推断就自动暂停用户。应采用适合应用及相关义务的管理和申诉规则。这是参考代码，而非完整系统级安全认证。
 
-## 5. Repository structure
+## 5. 仓库结构
 
 ```text
 account-lifecycle/
@@ -143,23 +143,24 @@ account-lifecycle/
     operations.md
     verification.md
 README.md
+README.en.md
 README.zh-CN.md
 package.json
 package-lock.json
 LICENSE
 ```
 
-See [the Skill](account-lifecycle/SKILL.md), [state model](account-lifecycle/references/state-model.md), [sessions](account-lifecycle/references/session-enforcement.md), [persistence](account-lifecycle/references/persistence.md), [operations](account-lifecycle/references/operations.md) and [verification](account-lifecycle/references/verification.md).
+详见 [Skill](account-lifecycle/SKILL.md)、[状态模型](account-lifecycle/references/state-model.md)、[会话控制](account-lifecycle/references/session-enforcement.md)、[持久化](account-lifecycle/references/persistence.md)、[操作指南](account-lifecycle/references/operations.md) 及[验证清单](account-lifecycle/references/verification.md)。
 
-## 6. Tests
+## 6. 测试
 
 ```bash
 npm ci
 npm test
 ```
 
-The included tests use synthetic identities and cover access gating, privileged roles, epoch invalidation, scoped suspension support, incident-bound appeals, stale revisions, release, closure, and safe projections/events. They do not perform real database transactions, send emails or verify actual identity-provider sessions. Run end-to-end checks separately when integrating.
+内置测试使用合成身份，覆盖访问控制、特权角色、安全版本失效、暂停后的受限支持、申诉绑定、旧版本请求、恢复、关闭及安全的状态和事件投影。测试不会执行真实数据库事务、发送邮件或验证身份提供方的真实会话，集成后应另行进行端到端检查。
 
-## License
+## 许可证
 
-This project is available under the [MIT License](LICENSE).
+本项目采用 [MIT 许可证](LICENSE)。
