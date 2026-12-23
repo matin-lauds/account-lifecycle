@@ -1,0 +1,23 @@
+{
+  "name": "account-lifecycle",
+  "version": "0.1.0",
+  "description": "Reusable account lifecycle, suspension, appeal, session revocation and audit workflow skill",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "account-lifecycle/assets/account-lifecycle.cjs",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./account-lifecycle/assets/account-lifecycle.cjs"
+  },
+  "files": [
+    "account-lifecycle",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "scripts": {
+    "test": "node --test account-lifecycle/assets/account-lifecycle.test.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
