@@ -1,166 +1,144 @@
 # 账户生命周期管理
 
-简体中文 · [English](README.en.md)
+**简体中文** · [English](README.en.md)
 
-围绕账号从正常使用到暂停、申诉、恢复和关闭的完整生命周期，提供状态控制、会话撤销、管理员审计及安全通知的实施参考。附带无运行时依赖的 Node.js 状态机。
+一个无第三方依赖的 Node.js 状态机，覆盖账户暂停、申诉、恢复、凭证变更和关闭。它将**账户状态、会话有效性和操作权限**分开判断，并为每次成功的状态转换生成审计事件和待发送的通知。可直接使用[服务端模块](account-lifecycle/assets/account-lifecycle.cjs)，也可将 [Agent Skill](account-lifecycle/SKILL.md) 用于设计和审查现有系统。
 
-项目独立于任何已部署应用。集成方使用自己的身份系统、权限、认证、数据库、业务规则和通知服务；示例仅包含合成数据。
+## 快速验证一次暂停
 
-## 功能
+在使用 Node.js 20 或更高版本的应用中安装模块。若已克隆本仓库，也可直接从仓库根目录运行示例。
 
-| 功能 | 说明 |
+```sh
+npm install github:matin-lauds/account-lifecycle
+```
+
+将下面的代码保存为 `demo.cjs`，运行 `node demo.cjs`。所有身份、时间和会话均为模拟数据。真实系统必须由服务端验证身份并独立签发受限会话，不能从客户端提交的字段构造可信身份或替换旧会话的版本号。
+
+```js
+const {
+  ACTIONS, ROUTES, createAccount, applyTransition, accessDecision, ownerStatus
+} = require('account-lifecycle')
+
+const now = 1_800_000_000_000
+const account = createAccount('demo-owner')
+const session = {
+  authenticated: true, kind: 'normal', accountId: account.id,
+  epoch: account.sessionEpoch, expiresAt: now + 60_000, revoked: false
+}
+const staff = {
+  id: 'demo-reviewer', role: 'admin', scopes: ['account:suspend'],
+  verified: true, stepUpVerified: true
+}
+const result = applyTransition(account, {
+  type: ACTIONS.SUSPEND, suspensionId: 'case-01',
+  reasonCode: 'policy_review', internalReason: 'Synthetic review note'
+}, staff, { expectedRevision: account.revision, now })
+
+const current = result.account
+const support = {
+  ...session, kind: 'support', epoch: current.sessionEpoch,
+  suspensionId: 'case-01', supportRoutes: [ROUTES.STATUS]
+}
+const check = (state, proof, route) =>
+  accessDecision(state, proof, { route, now })
+
+console.log(check(account, session, ROUTES.BUSINESS).reason)
+console.log(check(current, session, ROUTES.BUSINESS).reason)
+console.log(check(current, support, ROUTES.BUSINESS).reason)
+if (check(current, support, ROUTES.STATUS).allowed) {
+  console.log(ownerStatus(current).status, current.revision,
+    current.sessionEpoch, result.revokeSessions)
+}
+```
+
+预期输出如下。
+
+```text
+allowed
+stale-session
+restricted-session
+suspended 1 1 true
+```
+
+暂停前的业务访问通过。暂停后，原会话的 `epoch` 落后于当前账户的 `sessionEpoch`。新签发的受限会话只获准查询状态，访问业务路由仍被拒绝。最后一行表示账户已暂停、记录版本和会话版本都变为 1，应用需要撤销旧会话。
+
+## 状态转换与权限
+
+每次成功调用 `applyTransition` 都会生成新的账户快照，`revision` 加 1。仅当 `revokeSessions` 为 `true` 时，`sessionEpoch` 才加 1。因此，提交申诉与批准申诉对会话的影响不同。
+
+| 操作常量 | 操作者与所需权限 | 状态变化 | 会话版本 |
+| --- | --- | --- | --- |
+| `SUSPEND` | 管理员 `account:suspend` | 正常 → 暂停，建立新的暂停事件 | +1 |
+| `APPEAL` | 本人 `appeal:submit` | 保持暂停，向本次事件提交一条待审申诉 | 不变 |
+| `DECIDE` | 管理员 `appeal:decide` | 批准时恢复正常，驳回时保持暂停 | 仅批准时 +1 |
+| `REINSTATE` | 管理员 `account:reinstate` | 解除指定暂停，同时取消尚在等待的申诉 | +1 |
+| `ROTATE` | 正常账户本人 `security:manage` 或管理员 `security:revoke` | 保留账户状态，使旧会话失效 | +1 |
+| `CLOSE` | 关闭任务执行者 `closure-worker`，权限 `account:finalize-closure` | 正常或暂停 → 已关闭，取消待审申诉 | +1 |
+
+除关闭任务执行者外，操作者均需通过近期二次验证。申诉绑定当前 `suspensionId`，每次暂停只接受一次申诉。审批还须匹配待审的 `appealId`。恢复账户后需要新会话，原有会话仍然失效。`closed` 是终态，应用应在独立的隐私与清理任务完成后才执行关闭。
+
+## 模块接口
+
+- `createAccount(id)` 创建 `active` 状态的内存快照，两个版本号初始均为 0。
+- `applyTransition(account, action, trustedActor, { expectedRevision, now })` 返回 `account`、`event`、`notification`、`privateRecord` 和 `revokeSessions`。调用方负责持久化及执行副作用。
+- `accessDecision(account, session, { route, now, requireStepUp, stepUpMaxAgeMs })` 返回 `{ allowed, reason }`。时间使用毫秒。启用二次验证时，默认允许的证明时长为 300,000 毫秒。
+- `ownerStatus(account)` 仅返回状态、版本和有限的事件及申诉字段。先验证访问者身份并授权状态路由，再向本人展示。
+- `ACTIONS`、`STATUS`、`ROUTES` 提供常量。ES 模块可默认导入 CommonJS 模块后解构使用。
+
+### 如何处理拒绝与冲突
+
+| 返回结果或异常 | 应用处理 |
 | --- | --- |
-| 状态机 | 正常、暂停及终态关闭；明确限制各类状态转换，并将申诉绑定至对应暂停事件。 |
-| 会话控制 | 验证已认证主体、过期时间、撤销状态、当前安全版本、路由范围及可选的近期二次验证凭据。 |
-| 申诉 | 参考实现每次暂停仅允许一条申诉；审批或驳回必须关联当前案件；独立的管理员恢复流程。 |
-| 审计和通知 | 生成带稳定标识的事件及通知记录，将私有备注与用户可见状态分离。 |
-| 可复用 Skill | 结构化指令及实现、持久化、操作和验证参考。 |
+| `LifecycleError.code` 为 `STALE_REVISION` | 重新读取快照和当前权限，确认原操作仍适用后再处理。 |
+| `SUSPENSION_MISMATCH` 或 `APPEAL_NOT_PENDING` | 刷新当前案件和申诉状态，避免把旧决定应用到另一事件。 |
+| `APPEAL_ALREADY_EXISTS` | 展示本次事件已有的申诉进度，保留原始记录。 |
+| `stale-session` 或 `stale-support-session` | 停止受保护请求，重新认证并核对当前暂停事件。 |
+| `step-up-required` | 完成本次操作需要的身份验证，再由服务端重新判定。 |
 
-## 1. 安装 Agent Skill
+## 接入服务端
 
-克隆至临时位置，然后将内层目录复制至目标项目的 `.agents/skills/`。
+1. **核实操作者。** 从可信身份服务读取角色、权限、近期验证和当前会话。使用服务端路由常量，独立检查目标对象权限。暂停决定应依据已核实的业务规则，避免由单次工具拒绝或未经核实的推断触发。
+2. **提交状态。** 在同一事务内锁定账户或按版本条件更新，校验事件归属、申诉唯一性和请求幂等性。保存状态、案件历史、审计事件与通知队列记录。内部备注 `privateRecord` 放入单独的受限存储。
+3. **执行撤销。** 每次读取受保护的 API、数据库或对象存储时检查最新会话版本。通过身份服务撤销旧会话、刷新令牌和相关验证证明，失败时持久化重试。受限会话应短时有效，仅能访问明确授权的状态、申诉或隐私申请路由。
+4. **投递与审计。** 用 `event.eventId` 关联审计记录与通知，按事件去重。实际邮件投递、限流、CSRF 防护和数据删除由应用实现。通知中不得包含内部备注或凭证。
+
+[状态模型](account-lifecycle/references/state-model.md) · [会话控制](account-lifecycle/references/session-enforcement.md) · [持久化与并发](account-lifecycle/references/persistence.md) · [运营与处置](account-lifecycle/references/operations.md)
+
+## 在编程助手中使用
+
+在目标项目根目录按所在环境选择一组命令，安装 [Agent Skill](account-lifecycle/SKILL.md)。已有本地副本可跳过克隆，按实际位置调整复制路径。
+
+**Bash**
 
 ```bash
-git clone https://github.com/auraliushale-rgb/account-lifecycle.git
+git clone https://github.com/matin-lauds/account-lifecycle.git
 mkdir -p .agents/skills
 cp -R account-lifecycle/account-lifecycle .agents/skills/
 ```
 
-Windows PowerShell：
+**PowerShell**
 
 ```powershell
-git clone https://github.com/auraliushale-rgb/account-lifecycle.git
+git clone https://github.com/matin-lauds/account-lifecycle.git
 New-Item -ItemType Directory -Force .agents/skills | Out-Null
 Copy-Item -Recurse account-lifecycle/account-lifecycle .agents/skills/
 ```
 
-若需要跨项目安装，可将包含 `SKILL.md` 的内层 `account-lifecycle` 文件夹复制至 `~/.agents/skills/`。调用：
+安装后应能找到 `.agents/skills/account-lifecycle/SKILL.md`。如需跨项目使用，将同一内层目录复制到 `~/.agents/skills/`。其他兼容的编程助手也可以导入该目录。在 Codex 中可以这样调用。
 
-```text
-$account-lifecycle
-```
+> $account-lifecycle 复用现有认证和数据库，检查暂停、申诉与恢复流程。验证旧会话失效，并补充两名管理员同时处理同一申诉的测试。
 
-示例指令：“使用 account-lifecycle Skill 为当前项目实现账户暂停、申诉和安全会话失效功能，复用已有的认证及数据库。”
+## 运行测试
 
-其他支持 Agent Skills 目录格式的助手，可以根据自身安装说明导入相同的内层目录。
+在仓库根目录运行以下命令。
 
-## 2. 在应用中调用参考模块
-
-环境要求：Node.js 20 或以上，不需要第三方运行时依赖。
-
-```bash
-npm install github:auraliushale-rgb/account-lifecycle
-```
-
-CommonJS：
-
-```js
-const {
-  createAccount, ACTIONS, ROUTES, applyTransition, accessDecision, ownerStatus
-} = require('account-lifecycle');
-```
-
-ES Module 可以导入 CommonJS 的默认命名空间，再解构相关导出。
-
-### 账户状态转换
-
-```js
-const account = createAccount('synthetic-user');
-const staff = {
-  id: 'synthetic-staff',
-  role: 'admin',
-  verified: true,
-  stepUpVerified: true,
-  scopes: ['account:suspend']
-};
-const result = applyTransition(account, {
-  type: ACTIONS.SUSPEND,
-  suspensionId: 'synthetic-incident',
-  reasonCode: 'policy_review',
-  internalReason: 'Synthetic review note'
-}, staff, { expectedRevision: account.revision, now: Date.now() });
-
-console.log(result.account.status); // suspended（暂停）
-console.log(result.revokeSessions); // true（需要撤销会话）
-console.log(ownerStatus(result.account)); // 受限的所有者状态视图
-```
-
-这只是内存示例。不得使用未经验证的客户端 JSON 构造可信操作者。实际使用时应先认证并授权操作者，在事务中加载当前状态、验证权限与近期认证证明，通过版本比较更新持久化状态，记录事件历史、审计及通知队列，并使旧会话失效。本模块仅返回状态变更建议，不是持久化系统或认证服务。
-
-### 访问决策
-
-```js
-const now = Date.now();
-const freshSession = {
-  authenticated: true,
-  accountId: result.account.id,
-  expiresAt: now + 60000,
-  revoked: false,
-  epoch: result.account.sessionEpoch,
-  kind: 'normal',
-  assuredAt: now
-};
-const decision = accessDecision(result.account, freshSession, {
-  route: ROUTES.BUSINESS, now
-});
-// 处于暂停状态的账户无法访问普通业务功能。
-```
-
-会话必须来自可信服务端的认证结果。账户状态、前端页面跳转或有效令牌本身都不足以授权，仍需在对象层及数据存储层实施权限控制。
-
-## 3. API
-
-- `createAccount(id)`：创建版本与安全版本均为零的初始正常账户快照，用于参考示例。
-- `applyTransition(account, action, trustedActor, { expectedRevision, now })`：返回账户变更建议、审计事件、通知、私有记录及会话撤销标志。权限或状态不合法、版本过旧时抛出 `LifecycleError`。
-- `accessDecision(account, session, { route, now, requireStepUp, stepUpMaxAgeMs })`：返回受限访问决策；账户或会话数据无效时默认拒绝。
-- `ownerStatus(account)`：只投影特定状态及申诉字段，必须先验证账户所有者对状态接口的访问权限。
-- `STATUS`、`ROUTES`、`ACTIONS`、`LifecycleError`：导出的常量和错误类型。
-
-## 4. 集成边界
-
-模块不会连接身份提供方、数据库或邮件服务。集成应用需要实现：
-
-- 真实身份认证、管理员权限及近期二次验证；
-- 对所有受保护路由及直接数据或存储访问进行服务端控制；
-- 加锁或版本比较的事务更新、暂停及申诉唯一约束、幂等处理和不可任意修改的审计／通知记录；
-- 身份提供方会话和刷新令牌撤销、受限支持授权安全、CSRF 及限流；
-- 独立的已验证隐私及删除工作流与真实通知投递。
-
-不要因为普通工具拒绝或未经证实的推断就自动暂停用户。应采用适合应用及相关义务的管理和申诉规则。这是参考代码，而非完整系统级安全认证。
-
-## 5. 仓库结构
-
-```text
-account-lifecycle/
-  SKILL.md
-  assets/
-    account-lifecycle.cjs
-    account-lifecycle.test.cjs
-  references/
-    state-model.md
-    session-enforcement.md
-    persistence.md
-    operations.md
-    verification.md
-README.md
-README.en.md
-README.zh-CN.md
-package.json
-package-lock.json
-LICENSE
-```
-
-详见 [Skill](account-lifecycle/SKILL.md)、[状态模型](account-lifecycle/references/state-model.md)、[会话控制](account-lifecycle/references/session-enforcement.md)、[持久化](account-lifecycle/references/persistence.md)、[操作指南](account-lifecycle/references/operations.md) 及[验证清单](account-lifecycle/references/verification.md)。
-
-## 6. 测试
-
-```bash
+```sh
 npm ci
 npm test
 ```
 
-内置测试使用合成身份，覆盖访问控制、特权角色、安全版本失效、暂停后的受限支持、申诉绑定、旧版本请求、恢复、关闭及安全的状态和事件投影。测试不会执行真实数据库事务、发送邮件或验证身份提供方的真实会话，集成后应另行进行端到端检查。
+[8 项单元测试](account-lifecycle/assets/account-lifecycle.test.cjs)使用合成身份，覆盖会话版本、路由范围、角色权限、申诉绑定、版本冲突、恢复与关闭，以及用户可见字段和审计事件。接入后请按[验证清单](account-lifecycle/references/verification.md)另行检查真实事务竞争、身份服务撤销、数据层权限和通知重试。
 
 ## 许可证
 
-本项目采用 [MIT 许可证](LICENSE)。
+[MIT](LICENSE)。
