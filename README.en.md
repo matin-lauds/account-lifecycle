@@ -9,7 +9,7 @@ Each successful transition produces a new snapshot, an audit event, and a propos
 Install the package in an application running Node.js 20 or newer. You can also run the example from the root of a local clone.
 
 ```sh
-npm install github:matin-lauds/account-lifecycle
+npm install github:matin-lauds/Account-Chronicle
 ```
 
 Save the following as `demo.cjs` and run `node demo.cjs`. All identities, times and sessions are synthetic. A real server must verify identity and issue a separate restricted session. Never trust client claims or update an old session’s epoch to grant access.
@@ -111,7 +111,7 @@ From the target project root, use **one** of the following commands to install t
 **Bash**
 
 ```bash
-git clone https://github.com/matin-lauds/account-lifecycle.git
+git clone https://github.com/matin-lauds/Account-Chronicle.git account-lifecycle
 mkdir -p .agents/skills
 cp -R account-lifecycle/account-lifecycle .agents/skills/
 ```
@@ -119,7 +119,7 @@ cp -R account-lifecycle/account-lifecycle .agents/skills/
 **PowerShell**
 
 ```powershell
-git clone https://github.com/matin-lauds/account-lifecycle.git
+git clone https://github.com/matin-lauds/Account-Chronicle.git account-lifecycle
 New-Item -ItemType Directory -Force .agents/skills | Out-Null
 Copy-Item -Recurse account-lifecycle/account-lifecycle .agents/skills/
 ```
