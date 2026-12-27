@@ -1,8 +1,8 @@
 # Account Lifecycle
 
-[简体中文](README.md) · **English**
+This dependency-free Node.js state machine handles suspensions, appeals, reinstatement, credential changes, and account closure. It evaluates account status, session validity, and permission to perform an action separately.
 
-A dependency-free Node.js state machine for suspensions, appeals, reinstatement, credential changes and account closure. It separates **account status, session validity and action permissions**. Each successful transition produces a new snapshot, an audit event and a proposed notification. Use the [server module](account-lifecycle/assets/account-lifecycle.cjs) directly or the [Agent Skill](account-lifecycle/SKILL.md) to design and review an existing integration.
+Each successful transition produces a new snapshot, an audit event, and a proposed notification. Use the [server module](account-lifecycle/assets/account-lifecycle.cjs) in an application or the [Agent Skill](account-lifecycle/SKILL.md) to design and review an integration.
 
 ## Try a suspension
 
