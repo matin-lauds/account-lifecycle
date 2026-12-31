@@ -1,12 +1,48 @@
 # Account Lifecycle
 
-This dependency-free Node.js state machine handles suspensions, appeals, reinstatement, credential changes, and account closure. It evaluates account status, session validity, and permission to perform an action separately.
+Use this Agent Skill to design or review suspensions, appeals, reinstatement and account closure. It helps an agent check three separate decisions in your service. Is the account active? Is this session still valid? Can the actor perform this action?
 
-Each successful transition produces a new snapshot, an audit event, and a proposed notification. Use the [server module](account-lifecycle/assets/account-lifecycle.cjs) in an application or the [Agent Skill](account-lifecycle/SKILL.md) to design and review an integration.
+[Skill instructions](account-lifecycle/SKILL.md) · [Visual reference](#visual-reference) · [Noncommercial license](#license)
+
+## Install the skill
+
+From the target project, use the [Skills CLI](https://github.com/vercel-labs/skills) with Node.js 22.20 or newer. Choose your agent when prompted.
+
+```sh
+npx skills add matin-lauds/account-lifecycle --skill account-lifecycle
+```
+
+For a specific agent, append `-a codex` or `-a claude-code`. To install manually, copy the whole [`account-lifecycle/`](account-lifecycle/) folder. Check for `.agents/skills/account-lifecycle/SKILL.md` in Codex or `.claude/skills/account-lifecycle/SKILL.md` in Claude Code. Other [compatible agents](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) may use a different directory.
+
+The optional Node.js package below is separate from the skill installation. If your assistant can read local files but has no skill installer, ask it to read [SKILL.md](account-lifecycle/SKILL.md) and follow the linked references for your task.
+
+## Try it
+
+In Codex, try the following prompt. In Claude Code, start it with `/account-lifecycle` instead.
+
+> $account-lifecycle Review our suspension and appeal routes. Show which sessions survive a suspension and test what happens if two admins decide the same appeal.
+
+Look for a transition table, the server checks on each route and tests for stale sessions and conflicting updates.
+
+## Visual reference
+
+![An appeal form with an incident summary, review steps and an explanation field](account-lifecycle/references/preview.png)
+
+Open [`account-lifecycle/assets/preview.html`](account-lifecycle/assets/preview.html) from a local checkout. Choose **Preview submission** to see a pending appeal, then **Reset example**. No review request leaves the browser.
+
+### Typography
+
+The preview uses 15px body, 32px desktop heading and 14px incident values. The font stack is `"Times New Roman", "Skill Tinos", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`.
+
+The [local stylesheet](account-lifecycle/assets/fonts/tinos.css) maps the bundled Latin Tinos Regular to 400 and Bold to 600–700. Keep the `fonts/` directory intact. Other families use the fonts available on the device.
+
+## Reference implementation
+
+The dependency-free Node.js state machine separates account status, session validity and route permissions. Each successful transition produces a new snapshot, an audit event, and a proposed notification. Use the [server module](account-lifecycle/assets/account-lifecycle.cjs) in an application or the [Agent Skill](account-lifecycle/SKILL.md) to design and review an integration.
 
 ## Try a suspension
 
-Install the package in an application running Node.js 20 or newer. You can also run the example from the root of a local clone.
+For direct use, install the package in an application running Node.js 20 or newer. You can also run the example from the root of a local clone.
 
 ```sh
 npm install github:matin-lauds/account-lifecycle
@@ -36,7 +72,8 @@ const result = applyTransition(account, {
 
 const current = result.account
 const support = {
-  ...session, kind: 'support', epoch: current.sessionEpoch,
+  authenticated: true, accountId: current.id, revoked: false,
+  expiresAt: now + 30_000, kind: 'support', epoch: current.sessionEpoch,
   suspensionId: 'case-01', supportRoutes: [ROUTES.STATUS]
 }
 const check = (state, proof, route) =>
@@ -75,7 +112,7 @@ Every successful `applyTransition` creates a new account snapshot and increments
 | `ROTATE` | Active owner with `security:manage` or admin with `security:revoke` | Preserve status and invalidate older sessions | +1 |
 | `CLOSE` | `closure-worker` with `account:finalize-closure` | Move an active or suspended account to closed and cancel a pending appeal | +1 |
 
-Every actor except the closure worker needs verified recent step-up authentication. The reference accepts one appeal per `suspensionId`. A decision must also match the pending `appealId`. Reinstatement requires a fresh session. The `closed` state is terminal. Finalize closure only after the host’s separate privacy and cleanup job completes.
+Staff must have a different ID from the target in the same identity namespace. A pending appeal must belong to the current suspension. Decided appeals require a `decidedAt` timestamp in epoch milliseconds. Every actor except the closure worker needs verified recent step-up authentication. The reference accepts one appeal per `suspensionId`. A decision must also match the pending `appealId`. Reinstatement requires a fresh session. The `closed` state is terminal. Finalize closure only after the host’s separate privacy and cleanup job completes.
 
 ## Module API
 
@@ -104,30 +141,6 @@ Every actor except the closure worker needs verified recent step-up authenticati
 
 [State model](account-lifecycle/references/state-model.md) · [Session enforcement](account-lifecycle/references/session-enforcement.md) · [Persistence and concurrency](account-lifecycle/references/persistence.md) · [Operations](account-lifecycle/references/operations.md)
 
-## Use with a coding agent
-
-From the target project root, use **one** of the following commands to install the [Agent Skill](account-lifecycle/SKILL.md). If you already have a clone, skip the clone command and adjust the source path.
-
-**Bash**
-
-```bash
-git clone https://github.com/matin-lauds/account-lifecycle.git
-mkdir -p .agents/skills
-cp -R account-lifecycle/account-lifecycle .agents/skills/
-```
-
-**PowerShell**
-
-```powershell
-git clone https://github.com/matin-lauds/account-lifecycle.git
-New-Item -ItemType Directory -Force .agents/skills | Out-Null
-Copy-Item -Recurse account-lifecycle/account-lifecycle .agents/skills/
-```
-
-The installed path should be `.agents/skills/account-lifecycle/SKILL.md`. For all projects, copy the same inner directory to `~/.agents/skills/`. Other compatible agents can import that directory. In Codex, try the following request.
-
-> $account-lifecycle Review suspension, appeal and reinstatement using our existing authentication and database. Check stale sessions and test two administrators deciding the same appeal concurrently.
-
 ## Run the tests
 
 From the repository root, run the following commands.
@@ -137,8 +150,12 @@ npm ci
 npm test
 ```
 
-The [eight unit tests](account-lifecycle/assets/account-lifecycle.test.cjs) use synthetic identities to cover session epochs, route scope, privileged actions, incident-bound appeals, revision conflicts, reinstatement, closure and safe projections. Follow the [verification checklist](account-lifecycle/references/verification.md) to test transaction races, provider revocation, data access and delivery retries in your application.
+The [unit tests](account-lifecycle/assets/account-lifecycle.test.cjs) use synthetic identities to cover session epochs, route scope, privileged actions, incident-bound appeals, revision conflicts, reinstatement, closure and safe projections. Follow the [verification checklist](account-lifecycle/references/verification.md) to test transaction races, provider revocation, data access and delivery retries in your application.
 
 ## License
 
-[MIT](LICENSE).
+[Noncommercial License 1.0](LICENSE) · Copyright © 2026 Amireux ([@matin-lauds](https://github.com/matin-lauds)).
+
+You may install, use, adapt and share this version for noncommercial purposes under the license. **Commercial use requires prior written permission.** Contact [@matin-lauds](https://github.com/matin-lauds) with the intended use, distribution and duration. Earlier versions retain their original terms.
+
+The bundled [Tinos](https://fontsource.org/fonts/tinos) files from `@fontsource/tinos` 6.0.2 retain their separate [SIL Open Font License 1.1](account-lifecycle/assets/fonts/OFL.txt).

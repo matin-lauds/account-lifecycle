@@ -1,0 +1,4 @@
+interface:
+  display_name: "Account Lifecycle"
+  short_description: "Review account suspensions, appeals and session access"
+  default_prompt: "Use $account-lifecycle to check whether our suspension and appeal routes reject stale sessions and conflicting decisions."

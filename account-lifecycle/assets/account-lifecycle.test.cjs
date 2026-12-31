@@ -64,6 +64,27 @@ test('forged owner/admin scopes and missing step-up cannot change state', () => 
   assert.throws(() => act(base(), suspensionAction, { ...admin, stepUpVerified: false }), code('STEP_UP_REQUIRED'));
   assert.throws(() => act(suspend(), appealAction, { ...owner, id: 'other' }), code('FORBIDDEN'));
 });
+test('a privileged identity cannot use staff powers on its own account', () => {
+  const self = { ...admin, id: owner.id };
+  assert.throws(() => act(base(), suspensionAction, self), code('FORBIDDEN'));
+  assert.throws(() => act(pending(), decide('approved'), self), code('FORBIDDEN'));
+  assert.throws(() => act(suspend(), { type: ACTIONS.REINSTATE, suspensionId: 's-1',
+    reasonCode: 'manual_release', internalReason: 'Synthetic note' }, self), code('FORBIDDEN'));
+});
+test('invalid route policy or inconsistent appeal data cannot grant access or leak into status', () => {
+  const a = pending();
+  assert.deepEqual(accessDecision(a, session(a), null), { allowed: false, reason: 'invalid-policy' });
+  for (const invalid of [
+    { ...a, appeal: { ...a.appeal, suspensionId: 'other' } },
+    { ...base(), appeal: a.appeal },
+    { ...a, appeal: { ...a.appeal, status: 'approved', decidedAt: now } },
+    { ...a, appeal: { ...a.appeal, status: 'rejected', decidedAt: { privateNote: 'hidden' } } }
+  ]) {
+    assert.equal(access(invalid, session(invalid), ROUTES.STATUS).reason, 'account-invalid');
+    assert.throws(() => ownerStatus(invalid), code('INVALID_ACCOUNT'));
+    assert.throws(() => act(invalid, decide('approved'), admin), code('INVALID_ACCOUNT'));
+  }
+});
 test('appeals bind to active suspension; a stale version or repeat is rejected', () => {
   const a = suspend();
   const r = act(a, appealAction, owner);

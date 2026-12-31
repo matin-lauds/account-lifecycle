@@ -1,8 +1,8 @@
 {
   "name": "account-lifecycle",
   "version": "0.1.0",
-  "description": "Reusable account lifecycle, suspension, appeal, session revocation and audit workflow skill",
-  "license": "MIT",
+  "description": "Agent Skill for account suspensions, appeals, reinstatement and session revocation. Includes a Node.js state machine with revision checks and audit events.",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "commonjs",
   "main": "account-lifecycle/assets/account-lifecycle.cjs",
   "exports": {
@@ -11,13 +11,17 @@
   },
   "files": [
     "account-lifecycle",
-    "README.md",
-    "README.zh-CN.md"
+    "README.md"
   ],
   "scripts": {
     "test": "node --test account-lifecycle/assets/account-lifecycle.test.cjs"
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matin-lauds/account-lifecycle.git"
+  },
+  "author": "Amireux (https://github.com/matin-lauds)"
 }

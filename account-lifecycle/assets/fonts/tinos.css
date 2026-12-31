@@ -1,0 +1,15 @@
+/* Latin subset from @fontsource/tinos 6.0.2. See OFL.txt. */
+@font-face {
+  font-family: "Skill Tinos";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./tinos-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Skill Tinos";
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("./tinos-latin-700-normal.woff2") format("woff2");
+}

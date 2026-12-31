@@ -20,4 +20,4 @@ Use synthetic account IDs, incidents, session epochs, keys, and in-memory/test d
 - Verify real closure workflow separately using a test identity; check deletion, backups/retention obligations and restricted post-closure support, where applicable.
 - Keep incident histories; inspect owner/staff scopes and data minimization. Do not represent this reference's passing unit tests as a system-wide security audit.
 
-Run `npm test` in the repository. The included tests are deterministic, side-effect-free examples; they do not connect to an auth provider, datastore, mailbox or production.
+Run `node --test assets/account-lifecycle.test.cjs` from the skill directory with Node.js 20+ or `npm test` from the full repository root. The synthetic tests run offline without an auth provider, datastore or mailbox.

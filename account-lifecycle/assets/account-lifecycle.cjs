@@ -39,9 +39,17 @@ function ensureAccount(account) {
   if ((account.status === STATUS.SUSPENDED) !== Boolean(account.suspension)) fail('INVALID_ACCOUNT');
   if (account.suspension && (!safeId(account.suspension.id) ||
       !timestamp(account.suspension.openedAt))) fail('INVALID_ACCOUNT');
-  if (account.appeal && (!safeId(account.appeal.id) || !safeId(account.appeal.suspensionId) ||
-      !['pending', 'approved', 'rejected', 'cancelled'].includes(account.appeal.status) ||
-      !timestamp(account.appeal.createdAt))) fail('INVALID_ACCOUNT');
+  const appeal = account.appeal;
+  if (appeal) {
+    if (!safeId(appeal.id) || !safeId(appeal.suspensionId) || !timestamp(appeal.createdAt) ||
+        !['pending', 'approved', 'rejected', 'cancelled'].includes(appeal.status)) fail('INVALID_ACCOUNT');
+    if (appeal.status === 'pending') {
+      if (!account.suspension || appeal.decidedAt != null) fail('INVALID_ACCOUNT');
+    } else if (!timestamp(appeal.decidedAt)) fail('INVALID_ACCOUNT');
+    // Approved and cancelled appeals have already released their suspension.
+    if (account.suspension && (appeal.suspensionId !== account.suspension.id ||
+        !['pending', 'rejected'].includes(appeal.status))) fail('INVALID_ACCOUNT');
+  }
   return account;
 }
 function createAccount(id) {
@@ -52,7 +60,7 @@ function createAccount(id) {
 // now and session claims must come from the trusted server. Return denial, never throw.
 function accessDecision(account, session, options = {}) {
   try { ensureAccount(account); } catch { return { allowed: false, reason: 'account-invalid' }; }
-  const { route, now, requireStepUp = false, stepUpMaxAgeMs = 300000 } = options;
+  const { route, now, requireStepUp = false, stepUpMaxAgeMs = 300000 } = options ?? {};
   if (!timestamp(now) || !ALLOWED_ROUTES.has(route) ||
       typeof requireStepUp !== 'boolean' || !counter(stepUpMaxAgeMs))
     return { allowed: false, reason: 'invalid-policy' };
@@ -88,6 +96,7 @@ function requireActor(actor, allowedRole, scope, account) {
   if (!actor || actor.verified !== true || actor.role !== allowedRole || !safeId(actor.id))
     fail('FORBIDDEN');
   if (allowedRole === 'owner' && actor.id !== account.id) fail('FORBIDDEN');
+  if (allowedRole === 'admin' && actor.id === account.id) fail('FORBIDDEN');
   if (scope && (!Array.isArray(actor.scopes) || !actor.scopes.includes(scope))) fail('FORBIDDEN');
   // A verified actor is not necessarily recent enough for sensitive mutations.
   if (allowedRole !== 'closure-worker' && actor.stepUpVerified !== true) fail('STEP_UP_REQUIRED');

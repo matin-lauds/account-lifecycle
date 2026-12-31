@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account appeal · Offline preview</title>
+<link rel="stylesheet" href="./fonts/tinos.css">
+<style>
+* { box-sizing:border-box }
+body { margin:0; min-height:100vh; color:#191b20; background:linear-gradient(125deg,#fafbfc,#edeff2);
+  font:15px/1.5 'Times New Roman','Skill Tinos','Noto Serif SC','Source Han Serif SC','Songti SC',serif }
+header { padding:14px 3.2%; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:23px; letter-spacing:-.6px }
+header small { background:#ffffffdb; box-shadow:0 3px 14px #27364e10; border-radius:20px; padding:6px 13px; font-size:13px; letter-spacing:0 }
+main { width:min(520px,calc(100% - 36px)); margin:clamp(15px,4vh,54px) auto 50px }
+svg { width:36px; height:36px; display:block }
+h1 { margin:16px 0 8px; font-size:32px; line-height:1.18; letter-spacing:-.65px }
+p, dd { margin:0 }
+dl,ol,section { background:#ffffff68; border:1px solid #fff9; border-radius:17px; box-shadow:0 13px 32px #21324b0d }
+dl { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; padding:16px; margin:26px 0 18px }
+dt { font-size:12px; color:#5e646c; margin-bottom:3px }
+dd { font-weight:bold; font-size:14px; overflow-wrap:anywhere }
+ol { padding:0; margin:0 0 20px; list-style:none; counter-reset:steps }
+li { counter-increment:steps; padding:14px 16px 14px 53px; position:relative }
+li+li { border-top:1px solid #e7e9ec }
+li::before { content:counter(steps); position:absolute; left:17px; top:14px; width:22px; border-radius:50%; text-align:center; font-size:14px; background:white; box-shadow:0 2px 8px #25344910 }
+li p,footer { color:#5d626a; margin-top:4px; font-size:14px }
+label,b { font-weight:bold }
+textarea,button { font:inherit; color:inherit }
+textarea { display:block; width:100%; margin:6px 0 14px; padding:13px; border:1px solid #dfe2e6; background:#ffffffdb; border-radius:14px; resize:vertical; min-height:100px }
+button { border:none; background:#191b20; color:white; cursor:pointer; padding:9px 18px; border-radius:10px; font-weight:bold }
+button:hover { background:#363942 }
+:focus-visible { outline:3px solid #3169ac; outline-offset:3px }
+section { padding:20px }
+section p { margin:6px 0 16px }
+footer { margin-top:14px }
+@media(max-width:500px) { dl { grid-template-columns:1fr } header { padding:12px 18px;font-size:19px } h1 { font-size:28px } }
+</style>
+<header>Account access <small>Offline preview</small></header>
+<main>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+    <rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1"/>
+  </svg>
+  <h1>Submit an Account Appeal</h1>
+  <p>Explain why you would like us to review this suspension. Your account and the incident below will be linked to the appeal automatically.</p>
+  <dl>
+    <div><dt>Account</dt><dd>reader@example.invalid</dd></div>
+    <div><dt>Suspension reason</dt><dd>Pending account verification</dd></div>
+    <div><dt>Suspended on</dt><dd>15 Dec 2026, 14:00 UTC</dd></div>
+  </dl>
+  <ol>
+    <li><b>Explain your situation</b><p>Share details that could help the reviewer. Leave out passwords and codes.</p></li>
+    <li><b>Manual review</b><p>A staff member will review your appeal and the related incident.</p></li>
+    <li><b>Decision by email</b><p>If your appeal is approved, sign in again to access your account.</p></li>
+  </ol>
+  <form>
+    <label for="reason">Appeal details</label>
+    <textarea id="reason" required minlength="10" maxlength="4000">Please review my account suspension. I have verified my contact information and can provide additional details if needed.</textarea>
+    <button>Preview submission</button>
+  </form>
+  <section hidden tabindex="-1" aria-labelledby="state">
+    <b id="state">Appeal pending</b>
+    <p>One appeal is on file for this suspension. You can check its status while the review is in progress.</p>
+    <button type="button">Reset example</button>
+  </section>
+  <footer>This example uses fictional records. Nothing is sent or saved.</footer>
+</main>
+<script>
+const form = document.querySelector('form'), reason = document.querySelector('textarea');
+const panel = document.querySelector('section');
+reason.oninput = () => reason.setCustomValidity('');
+form.onsubmit = event => {
+  event.preventDefault();
+  if (reason.value.trim().length < 10) {
+    reason.setCustomValidity('Please enter at least 10 characters.');
+    reason.reportValidity();
+    return;
+  }
+  form.hidden = true;
+  panel.hidden = false;
+  panel.focus();
+};
+panel.querySelector('button').onclick = () => {
+  panel.hidden = true;
+  form.hidden = false;
+  form.reset();
+  reason.focus();
+};
+</script>
+</html>
