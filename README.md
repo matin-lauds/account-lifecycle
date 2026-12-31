@@ -152,6 +152,20 @@ npm test
 
 The [unit tests](account-lifecycle/assets/account-lifecycle.test.cjs) use synthetic identities to cover session epochs, route scope, privileged actions, incident-bound appeals, revision conflicts, reinstatement, closure and safe projections. Follow the [verification checklist](account-lifecycle/references/verification.md) to test transaction races, provider revocation, data access and delivery retries in your application.
 
+## GitHub Packages
+
+For projects that use npm, [configure GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages) with `read:packages`. Add this scope to your project’s `.npmrc` and keep credentials in your user configuration.
+
+~~~ini
+@matin-lauds:registry=https://npm.pkg.github.com
+~~~
+
+~~~sh
+npm install @matin-lauds/account-lifecycle
+~~~
+
+Use `@matin-lauds/account-lifecycle` as the module name when importing this version. To install the skill manually, copy `node_modules/@matin-lauds/account-lifecycle/account-lifecycle/` into your agent’s skills directory. You can also [download a release ZIP](https://github.com/matin-lauds/account-lifecycle/releases) without registry credentials.
+
 ## License
 
 [Noncommercial License 1.0](LICENSE) · Copyright © 2026 Amireux ([@matin-lauds](https://github.com/matin-lauds)).

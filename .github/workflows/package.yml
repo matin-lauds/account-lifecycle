@@ -1,0 +1,89 @@
+name: Publish GitHub Package
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        default: v1.0.0
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: package-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'matin-lauds/account-lifecycle' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PACKAGE: '@matin-lauds/account-lifecycle'
+      REGISTRY: https://npm.pkg.github.com
+    steps:
+      - name: Check the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 1
+          metadata=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease)
+          test "$(jq -r .isDraft <<< "$metadata")" = false
+          channel=latest
+          if [[ "$TAG" == *-* || "$(jq -r .isPrerelease <<< "$metadata")" == true ]]; then channel=beta; fi
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Run the library tests
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Prepare a scoped package from the tagged files
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const folder = 'account-lifecycle';
+          const pkg = fs.existsSync('package.json') ? JSON.parse(fs.readFileSync('package.json')) : {};
+          Object.assign(pkg, {
+            name: process.env.PACKAGE,
+            version: process.env.TAG.slice(1),
+            description: pkg.description || 'Agent Skill to design or review suspensions, appeals, reinstatement and account closure',
+            license: pkg.license || 'SEE LICENSE IN LICENSE',
+            repository: {type: 'git', url: 'git+https://github.com/matin-lauds/account-lifecycle.git'},
+            files: [folder, 'LICENSE', 'README.md'],
+            publishConfig: {registry: process.env.REGISTRY}
+          });
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          NODE
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          file=$(jq -r '.[0].filename' "$RUNNER_TEMP/pack.json")
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$file" -C "$RUNNER_TEMP/unpacked"
+          diff -qr account-lifecycle "$RUNNER_TEMP/unpacked/package/account-lifecycle"
+          test -s "$RUNNER_TEMP/unpacked/package/account-lifecycle/SKILL.md"
+          test -s "$RUNNER_TEMP/unpacked/package/LICENSE"
+          echo "TARBALL=$file" >> "$GITHUB_ENV"
+      - name: Publish and check the registry integrity
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/registry.npmrc"
+          printf '%s\n' '@matin-lauds:registry=https://npm.pkg.github.com' '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          spec="$PACKAGE@${TAG#v}"
+          if ! npm view "$spec" version --registry="$REGISTRY" >/dev/null 2>&1; then
+            npm publish "$TARBALL" --registry="$REGISTRY" --ignore-scripts --access public --tag "$CHANNEL"
+          fi
+          expected=$(jq -r '.[0].integrity' "$RUNNER_TEMP/pack.json")
+          for attempt in 1 2 3; do
+            actual=$(npm view "$spec" dist.integrity --registry="$REGISTRY" --prefer-online || true)
+            if [[ "$actual" == "$expected" ]]; then echo "Verified $spec"; exit 0; fi
+            sleep 4
+          done
+          exit 1
